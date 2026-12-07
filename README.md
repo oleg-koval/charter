@@ -195,6 +195,27 @@ default remains `checks: 'true'`; adding a PR body does not skip code checks.
 not independent review or merge readiness. Pin a reviewed action commit when
 adopting these inputs; `version` continues to select the CLI binary separately.
 
+For PR checks, set `policy-commit: ${{ github.event.pull_request.base.sha }}`
+and use a checkout with `fetch-depth: 0` so that commit is available. The action
+loads `rules.toml`, `checks.toml`, and any SARIF baseline from that commit.
+Commands still run in the checkout. A missing policy fails the check. For first
+adoption, review and land the policy before enabling the gate, or supply policy
+from an explicitly reviewed commit. Protect workflow files and check scripts
+through repository review rules. Selecting a policy commit does not protect
+workflow instructions or scripts from edits.
+
+For C7, test the commits in `base SHA..head SHA` when claiming per-commit coverage.
+Use the repository's native build/test commands in isolated checkouts and test
+the current revision on ordinary push or manual runs. `charter check` only runs
+the commands configured in the mapping.
+
+For C10, scan Git history and the PR description separately. This repository
+uses [`scripts/check-secrets.sh`](scripts/check-secrets.sh) with Gitleaks 8.30.1
+and its built-in rules. Read the body bytes with
+`jq -j '.pull_request.body // ""' "$GITHUB_EVENT_PATH"` into a temporary file
+and pass that file to the script. Use reviewed scanner settings and trigger the
+description job on `edited` events as well as PR creation and updates.
+
 ### PR flight report
 
 Charter also owns the PR comment publisher at `oleg-koval/charter/report`.
@@ -230,9 +251,13 @@ Use the same reviewed revision as the reporting action, and enable `report: gith
 in both source workflows. Their filenames default to `charter.yml` and
 `charter-pr.yml`; override with `code-workflow` and `pr-workflow`. The publisher
 reads GitHub results and never checks out PR code or downloads its artifacts.
-Consumers own workflow triggers, runner routing and permissions; Charter owns
-the report implementation. A body edit requires a fresh PR-sections event:
-rerunning an old event still checks its original body snapshot.
+Consumers own workflow triggers, runner routing and permissions. Pass the exact
+body bytes to `pr-body-file` (for example with `jq -j` as shown above). The
+publisher uses a digest to match the check to the current description. Results
+from older actions without a digest appear as unverified. A body edit requires
+a fresh PR-sections event because a rerun retains its original payload. If the
+job itself is a required check, compare the verified body file with the live
+PR body before the job succeeds using the read-only pull requests API.
 
 `version` defaults to the release that matches the action ref, so a pinned action does not pull a newer binary. The checks run as shell commands from your repository, so every tool they call must exist on the runner, and the action must not run under `pull_request_target` or any event that checks out untrusted code while secrets are in scope.
 

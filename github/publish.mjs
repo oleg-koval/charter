@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { flightReport } from './report.mjs';
 
 const marker = '<!-- charter-flight-report -->';
@@ -34,8 +35,18 @@ function report(pr, inspections) {
       rule: item.message.split(':')[0], reason: item.message.split(':').slice(1).join(':').trim(),
     }));
   const unique = waivers.filter((item, index) => waivers.findIndex((other) => other.rule === item.rule) === index);
+  const digest = createHash('sha256').update(pr.body ?? '').digest('hex');
+  const stages = inspections.map((item) => {
+    const result = station(item);
+    if (item.name === 'PR sections' && ['PASS', 'FAIL'].includes(result.state)
+      && !item.annotations.some(({ title, message }) => title === 'Charter PR body SHA-256' && message === digest)) {
+      return { name: item.name, state: 'NOT RUN', detail: 'No result for the current PR description',
+        issues: ['Run the PR sections workflow for the current description.'], url: item.run?.html_url };
+    }
+    return { ...result, url: item.run?.html_url };
+  });
   const text = flightReport({ scope: 'PR event snapshots', sha: pr.head.sha, url: pr.html_url + '/checks',
-    stages: inspections.map((item) => ({ ...station(item), url: item.run?.html_url })), waived: unique.length > 0 ? unique : null });
+    stages, waived: unique.length > 0 ? unique : null });
   const links = inspections.filter((item) => item.run)
     .map((item) => `[${item.name} · run ${item.run.id}](${item.run.html_url})`).join(' · ');
   return `${marker}\n${text.slice(0, 55000)}\n${text.length > 55000 ? 'Report truncated; open the runs for all findings.\n' : ''}${links}\n\nUpdated from GitHub check results. PR edits need a fresh PR-sections run; these results do not enforce branch protection.`;
@@ -57,7 +68,7 @@ export async function publish({ github, context, core }) {
   const comments = await github.paginate(github.rest.issues.listComments, { ...repo, issue_number: pr.number });
   const existing = comments.find((item) => item.user?.login === 'github-actions[bot]' && item.body?.startsWith(marker));
   const { data: current } = await github.rest.pulls.get({ ...repo, pull_number: pr.number });
-  if (current.state !== 'open' || current.head.sha !== pr.head.sha || current.updated_at !== pr.updated_at)
+  if (current.state !== 'open' || current.head.sha !== pr.head.sha || current.body !== pr.body)
     return core.notice('PR changed while collecting results; report intentionally skipped.');
   const body = report(pr, inspections);
   if (existing) await github.rest.issues.updateComment({ ...repo, comment_id: existing.id, body });

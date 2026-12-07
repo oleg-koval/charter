@@ -12,6 +12,9 @@ inputs:
     description: Directory containing the charter policy
     required: false
     default: .charter
+  policy-commit:
+    description: Optional full commit SHA to load policy from instead of the working tree
+    required: false
   checks:
     description: Run mapped code checks; set false for a PR-body-only job
     required: false
@@ -26,6 +29,14 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: Load policy from Git
+      id: policy
+      if: inputs.policy-commit != ''
+      shell: bash
+      env:
+        POLICY_COMMIT: ${{ inputs.policy-commit }}
+        POLICY_DIR: ${{ inputs.dir }}
+      run: bash "$GITHUB_ACTION_PATH/github/policy-snapshot.sh"
     - name: Install charter
       id: install
       shell: bash
@@ -46,7 +57,7 @@ runs:
       if: inputs.report != 'github'
       shell: bash
       env:
-        CHARTER_DIR: ${{ inputs.dir }}
+        CHARTER_DIR: ${{ steps.policy.outputs.dir || inputs.dir }}
         CHARTER_CHECKS: ${{ inputs.checks }}
       run: |
         charter doctor --dir "$CHARTER_DIR"
@@ -59,7 +70,7 @@ runs:
       if: inputs.report != 'github' && inputs.pr-body-file != ''
       shell: bash
       env:
-        CHARTER_DIR: ${{ inputs.dir }}
+        CHARTER_DIR: ${{ steps.policy.outputs.dir || inputs.dir }}
         CHARTER_PR_BODY_FILE: ${{ inputs.pr-body-file }}
       run: charter verify-pr "$CHARTER_PR_BODY_FILE" --dir "$CHARTER_DIR"
     - name: Charter flight check
@@ -67,7 +78,9 @@ runs:
       shell: bash
       env:
         CHARTER_SETUP: ${{ steps.install.outcome }}
-        CHARTER_DIR: ${{ inputs.dir }}
+        CHARTER_DIR: ${{ steps.policy.outputs.dir || inputs.dir }}
+        CHARTER_POLICY_COMMIT: ${{ inputs.policy-commit }}
+        CHARTER_POLICY_SETUP: ${{ steps.policy.outcome }}
         CHARTER_CHECKS: ${{ inputs.checks }}
         CHARTER_PR_BODY_FILE: ${{ inputs.pr-body-file }}
         CHARTER_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}

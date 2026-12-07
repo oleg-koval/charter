@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
-import { appendFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { appendFileSync, readFileSync } from 'node:fs';
 import { annotation, flightReport } from './report.mjs';
 
 const strings = (value, keys) => keys.every((key) => typeof value?.[key] === 'string');
@@ -28,7 +29,9 @@ function station(name, result) {
     issues: pass ? [] : issues.length > 0 ? issues : ['Charter failed without finding details; inspect logs.'] };
 }
 
-const doctor = !['true', 'false'].includes(process.env.CHARTER_CHECKS)
+const doctor = process.env.CHARTER_POLICY_COMMIT && process.env.CHARTER_POLICY_SETUP !== 'success'
+  ? { data: {}, error: 'Could not load policy from the requested commit; inspect the policy step.' }
+  : !['true', 'false'].includes(process.env.CHARTER_CHECKS)
   ? { data: {}, error: 'checks must be true or false' }
   : process.env.CHARTER_SETUP === 'success' ? command(['doctor'])
   : { data: {}, error: 'Charter installation did not succeed; inspect the install step.' };
@@ -36,9 +39,21 @@ const policy = station('Policy mapping', doctor);
 const verify = (name, args) => policy.state === 'PASS' ? station(name, command(args)) : {
   name, state: 'NOT RUN', detail: 'Policy or installation failed', issues: ['Fix the earlier failure before retrying.'],
 };
+function verifyBody(file) {
+  if (policy.state !== 'PASS') return verify('PR sections', ['verify-pr', file]);
+  try {
+    const digest = createHash('sha256').update(readFileSync(file)).digest('hex');
+    const result = verify('PR sections', ['verify-pr', file]);
+    console.log(annotation('notice', 'Charter PR body SHA-256', digest));
+    return result;
+  } catch {
+    return { name: 'PR sections', state: 'INFRA ERROR', detail: 'Could not read the PR body file.',
+      issues: ['Check that pr-body-file points to a readable file.'] };
+  }
+}
 const stages = [policy,
   ...(process.env.CHARTER_CHECKS === 'true' ? [verify('Mapped code checks', ['check'])] : []),
-  ...(process.env.CHARTER_PR_BODY_FILE ? [verify('PR sections', ['verify-pr', process.env.CHARTER_PR_BODY_FILE])] : []),
+  ...(process.env.CHARTER_PR_BODY_FILE ? [verifyBody(process.env.CHARTER_PR_BODY_FILE)] : []),
 ];
 const waived = Array.isArray(doctor.data.waived) ? doctor.data.waived : null;
 const url = `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`;

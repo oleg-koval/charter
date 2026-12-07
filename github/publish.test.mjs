@@ -1,16 +1,19 @@
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { publish, station } from './publish.mjs';
 
-function fixture({ existing = false, stale = false, pending = false, unrelated = false, missing = false, billing = false } = {}) {
+function fixture({ existing = false, stale = false, pending = false, unrelated = false, missing = false, billing = false,
+  prBody = 'Current description', checkedBody = prBody, success = false, edited = false } = {}) {
   const pr = { number: 7, state: 'open', created_at: '2026-01-01', updated_at: '2026-01-03',
-    html_url: 'https://github.com/owner/repo/pull/7', head: { sha: 'abc', ref: 'feature', repo: { id: 1 } } };
+    body: prBody, html_url: 'https://github.com/owner/repo/pull/7', head: { sha: 'abc', ref: 'feature', repo: { id: 1 } } };
   const run = { id: 11, head_sha: 'abc', head_branch: 'feature', head_repository: { id: 1 },
-    created_at: '2026-01-02', status: pending ? 'queued' : 'completed', conclusion: 'failure', html_url: 'https://github.com/owner/repo/actions/runs/11' };
+    created_at: '2026-01-02', status: pending ? 'queued' : 'completed', conclusion: success ? 'success' : 'failure', html_url: 'https://github.com/owner/repo/actions/runs/11' };
   const createComment = mock.fn(async () => ({}));
   const updateComment = mock.fn(async () => ({}));
   const github = { rest: {
-    pulls: { list: async () => ({ data: [pr] }), get: async () => ({ data: stale ? { ...pr, head: { ...pr.head, sha: 'new' } } : pr }) },
+    pulls: { list: async () => ({ data: [pr] }), get: async () => ({ data: stale ? { ...pr, head: { ...pr.head, sha: 'new' } }
+      : edited ? { ...pr, body: 'Edited while publishing' } : pr }) },
     actions: { listWorkflowRuns: async () => { if (missing) throw Object.assign(new Error('Not Found'), { status: 404 }); return { data: { workflow_runs: [run] } }; },
       listJobsForWorkflowRun: async () => ({ data: [{ check_run_url: 'https://api.github.com/repos/owner/repo/check-runs/11' }] }) },
     checks: { listAnnotations: async () => ({ data: billing ? [
@@ -18,6 +21,8 @@ function fixture({ existing = false, stale = false, pending = false, unrelated =
     ] : [
       { title: 'Charter finding', annotation_level: 'failure', message: 'Problem heading is missing | @owner' },
       { title: 'Charter waiver', annotation_level: 'notice', message: 'C2: No cast lint' },
+      ...(checkedBody === null ? [] : [{ title: 'Charter PR body SHA-256', annotation_level: 'notice',
+        message: createHash('sha256').update(checkedBody).digest('hex') }]),
     ] }) },
     issues: { listComments: async () => ({ data: existing ? [
       { id: 99, user: { login: 'github-actions[bot]' }, body: '<!-- charter-flight-report -->old' },
@@ -47,13 +52,22 @@ test('updates the bot-owned report instead of creating comment spam', async () =
   assert.equal(f.updateComment.mock.calls[0].arguments[0].comment_id, 99);
 });
 
-for (const options of [{ stale: true }, { unrelated: true }]) {
+for (const options of [{ stale: true }, { unrelated: true }, { edited: true }]) {
   test(`skips stale heads and mismatched repositories: ${JSON.stringify(options)}`, async () => {
     const f = fixture(options);
     await publish(f);
     assert.equal(f.createComment.mock.callCount() + f.updateComment.mock.callCount(), 0);
   });
 }
+
+test('only a check of the current PR description can report a pass', async () => {
+  for (const [checkedBody, label] of [['Current description', 'Passed'], ['Old description', 'Not run'], [null, 'Not run']]) {
+    const f = fixture({ success: true, checkedBody });
+    await publish(f);
+    assert.match(f.createComment.mock.calls[0].arguments[0].body,
+      new RegExp(`PR description\\][^\\n]+\\| [🟢⚪] ${label}`, 'u'));
+  }
+});
 
 test('pending and unavailable results never become a pass', async () => {
   const f = fixture({ pending: true });
