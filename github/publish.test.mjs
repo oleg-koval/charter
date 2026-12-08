@@ -4,10 +4,11 @@ import { createHash } from 'node:crypto';
 import { publish, station } from './publish.mjs';
 
 function fixture({ existing = false, stale = false, pending = false, unrelated = false, missing = false, billing = false,
-  prBody = 'Current description', checkedBody = prBody, success = false, edited = false } = {}) {
-  const pr = { number: 7, state: 'open', created_at: '2026-01-01', updated_at: '2026-01-03',
+  prBody = 'Current description', checkedBody = prBody, success = false, edited = false, otherBase = false } = {}) {
+  const pr = { number: 7, base: { sha: 'base' }, state: 'open', created_at: '2026-01-01', updated_at: '2026-01-03',
     body: prBody, html_url: 'https://github.com/owner/repo/pull/7', head: { sha: 'abc', ref: 'feature', repo: { id: 1 } } };
   const run = { id: 11, head_sha: 'abc', head_branch: 'feature', head_repository: { id: 1 },
+    pull_requests: [{ number: pr.number, base: { sha: otherBase ? 'different-base' : pr.base.sha } }],
     created_at: '2026-01-02', status: pending ? 'queued' : 'completed', conclusion: success ? 'success' : 'failure', html_url: 'https://github.com/owner/repo/actions/runs/11' };
   const createComment = mock.fn(async () => ({}));
   const updateComment = mock.fn(async () => ({}));
@@ -30,7 +31,8 @@ function fixture({ existing = false, stale = false, pending = false, unrelated =
   }, paginate: async (fn, args) => (await fn(args)).data };
   return { github, createComment, updateComment, core: { notice: mock.fn() }, context: {
     repo: { owner: 'owner', repo: 'repo' }, payload: { workflow_run: { event: 'pull_request', name: 'Charter', path: '.github/workflows/charter.yml',
-      head_sha: 'abc', head_branch: 'feature', head_repository: { id: unrelated ? 2 : 1, owner: { login: 'owner' } } } },
+      head_sha: 'abc', head_branch: 'feature', pull_requests: [{ number: pr.number }],
+      head_repository: { id: unrelated ? 2 : 1, owner: { login: 'owner' } } } },
   } };
 }
 
@@ -80,9 +82,11 @@ test('pending and unavailable results never become a pass', async () => {
 });
 
 test('missing workflow stays visible as NOT RUN', async () => {
-  const f = fixture({ missing: true });
-  await publish(f);
-  assert.match(f.createComment.mock.calls[0].arguments[0].body, /Check results are missing[\s\S]*NOT RUN/);
+  for (const options of [{ missing: true }, { otherBase: true, success: true }]) {
+    const f = fixture(options);
+    await publish(f);
+    assert.match(f.createComment.mock.calls[0].arguments[0].body, /Check results are missing[\s\S]*NOT RUN/);
+  }
 });
 
 test('native GitHub billing annotations produce owned recovery steps and a rerun command', async () => {

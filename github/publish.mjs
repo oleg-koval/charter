@@ -10,7 +10,8 @@ async function inspection(github, repo, pr, [workflow_id, name]) {
     throw error;
   });
   const run = data.workflow_runs.find((item) => item.head_branch === pr.head.ref
-    && item.head_repository?.id === pr.head.repo.id && item.created_at >= pr.created_at);
+    && item.head_repository?.id === pr.head.repo.id && item.created_at >= pr.created_at
+    && item.pull_requests?.some(({ number, base }) => number === pr.number && base.sha === pr.base.sha));
   if (!run || run.status !== 'completed') return { name, run, annotations: [] };
   const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, { ...repo, run_id: run.id });
   const annotations = await Promise.all(jobs.map((job) => github.paginate(
@@ -63,13 +64,15 @@ export async function publish({ github, context, core }) {
   const repo = context.repo;
   const pulls = await github.paginate(github.rest.pulls.list, { ...repo, state: 'open',
     head: `${source.head_repository.owner.login}:${source.head_branch}` });
-  const pr = pulls.find((item) => item.head.sha === source.head_sha && item.head.repo?.id === source.head_repository.id);
+  const pr = pulls.find((item) => item.head.sha === source.head_sha && item.head.repo?.id === source.head_repository.id
+    && source.pull_requests?.some(({ number }) => number === item.number));
   if (!pr) return core.notice('No current open PR matches this run; report intentionally skipped.');
   const inspections = await Promise.all(workflows.map((workflow) => inspection(github, repo, pr, workflow)));
   const comments = await github.paginate(github.rest.issues.listComments, { ...repo, issue_number: pr.number });
   const existing = comments.find((item) => item.user?.login === 'github-actions[bot]' && item.body?.startsWith(marker));
   const { data: current } = await github.rest.pulls.get({ ...repo, pull_number: pr.number });
-  if (current.state !== 'open' || current.head.sha !== pr.head.sha || current.updated_at !== pr.updated_at || current.body !== pr.body)
+  if (current.state !== 'open' || current.head.sha !== pr.head.sha || current.base.sha !== pr.base.sha
+    || current.updated_at !== pr.updated_at || current.body !== pr.body)
     return core.notice('PR changed while collecting results; report intentionally skipped.');
   const body = report(pr, inspections, core);
   if (existing) await github.rest.issues.updateComment({ ...repo, comment_id: existing.id, body });

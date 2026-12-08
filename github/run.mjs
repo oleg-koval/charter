@@ -1,6 +1,8 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, readFileSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { annotation, flightReport } from './report.mjs';
 
 const strings = (value, keys) => keys.every((key) => typeof value?.[key] === 'string');
@@ -41,14 +43,20 @@ const verify = (name, args) => policy.state === 'PASS' ? station(name, command(a
 };
 function verifyBody(file) {
   if (policy.state !== 'PASS') return verify('PR sections', ['verify-pr', file]);
+  const directory = mkdtempSync(join(tmpdir(), 'charter-pr-'));
   try {
-    const digest = createHash('sha256').update(readFileSync(file)).digest('hex');
-    const result = verify('PR sections', ['verify-pr', file]);
+    const body = readFileSync(file);
+    const snapshot = join(directory, 'body.md');
+    writeFileSync(snapshot, body);
+    const result = verify('PR sections', ['verify-pr', snapshot]);
+    const digest = createHash('sha256').update(body).digest('hex');
     console.log(annotation('notice', 'Charter PR body SHA-256', digest));
     return result;
   } catch {
     return { name: 'PR sections', state: 'INFRA ERROR', detail: 'Could not read the PR body file.',
       issues: ['Check that pr-body-file points to a readable file.'] };
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 const stages = [policy,
