@@ -66,6 +66,7 @@ test('only a check of the current PR description can report a pass', async () =>
     await publish(f);
     assert.match(f.createComment.mock.calls[0].arguments[0].body,
       new RegExp(`PR description\\][^\\n]+\\| [🟢⚪] ${label}`, 'u'));
+    assert.equal(f.core.notice.mock.callCount(), label === 'Passed' ? 0 : 1);
   }
 });
 

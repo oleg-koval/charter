@@ -29,7 +29,7 @@ export function station({ name, run, annotations }) {
     issues: state === 'PASS' ? [] : findings.length > 0 ? findings.slice(0, 10) : [`${run.conclusion}; inspect failed steps in this run.`] };
 }
 
-function report(pr, inspections) {
+function report(pr, inspections, core) {
   const waivers = inspections.flatMap((item) => item.annotations)
     .filter((item) => item.title === 'Charter waiver').map((item) => ({
       rule: item.message.split(':')[0], reason: item.message.split(':').slice(1).join(':').trim(),
@@ -40,6 +40,7 @@ function report(pr, inspections) {
     const result = station(item);
     if (item.name === 'PR sections' && ['PASS', 'FAIL'].includes(result.state)
       && !item.annotations.some(({ title, message }) => title === 'Charter PR body SHA-256' && message === digest)) {
+      core.notice(JSON.stringify({ event: 'charter_pr_body_evidence_missing', count: 1, run: item.run.id }));
       return { name: item.name, state: 'NOT RUN', detail: 'No result for the current PR description',
         issues: ['Run the PR sections workflow for the current description.'], url: item.run?.html_url };
     }
@@ -68,9 +69,9 @@ export async function publish({ github, context, core }) {
   const comments = await github.paginate(github.rest.issues.listComments, { ...repo, issue_number: pr.number });
   const existing = comments.find((item) => item.user?.login === 'github-actions[bot]' && item.body?.startsWith(marker));
   const { data: current } = await github.rest.pulls.get({ ...repo, pull_number: pr.number });
-  if (current.state !== 'open' || current.head.sha !== pr.head.sha || current.body !== pr.body)
+  if (current.state !== 'open' || current.head.sha !== pr.head.sha || current.updated_at !== pr.updated_at || current.body !== pr.body)
     return core.notice('PR changed while collecting results; report intentionally skipped.');
-  const body = report(pr, inspections);
+  const body = report(pr, inspections, core);
   if (existing) await github.rest.issues.updateComment({ ...repo, comment_id: existing.id, body });
   else await github.rest.issues.createComment({ ...repo, issue_number: pr.number, body });
 }

@@ -213,8 +213,9 @@ For C10, scan Git history and the PR description separately. This repository
 uses [`scripts/check-secrets.sh`](scripts/check-secrets.sh) with Gitleaks 8.30.1
 and its built-in rules. Read the body bytes with
 `jq -j '.pull_request.body // ""' "$GITHUB_EVENT_PATH"` into a temporary file
-and pass that file to the script. Use reviewed scanner settings and trigger the
-description job on `edited` events as well as PR creation and updates.
+and pass that file to the script. The description-only workflow uses a read-only
+`pull_request_target` job and runs only base-branch code. It reads the live body
+again before succeeding. Keep history scanning in the separate code workflow.
 
 ### PR flight report
 
