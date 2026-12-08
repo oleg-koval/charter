@@ -84,4 +84,5 @@ runs:
         CHARTER_CHECKS: ${{ inputs.checks }}
         CHARTER_PR_BODY_FILE: ${{ inputs.pr-body-file }}
         CHARTER_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        CHARTER_PR_CONTEXT: ${{ format('{0} {1}', github.event.pull_request.number, github.event.pull_request.base.sha) }}
       run: node "$GITHUB_ACTION_PATH/github/run.mjs"

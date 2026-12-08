@@ -11,12 +11,14 @@ async function inspection(github, repo, pr, [workflow_id, name]) {
   });
   const run = data.workflow_runs.find((item) => item.head_branch === pr.head.ref
     && item.head_repository?.id === pr.head.repo.id && item.created_at >= pr.created_at
-    && item.pull_requests?.some(({ number, base }) => number === pr.number && base.sha === pr.base.sha));
+    && (!item.pull_requests?.length || item.pull_requests.some(({ number, base }) => number === pr.number && base.sha === pr.base.sha)));
   if (!run || run.status !== 'completed') return { name, run, annotations: [] };
   const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, { ...repo, run_id: run.id });
   const annotations = await Promise.all(jobs.map((job) => github.paginate(
     github.rest.checks.listAnnotations, { ...repo, check_run_id: Number(job.check_run_url.split('/').at(-1)) })));
-  return { name, run, annotations: annotations.flat() };
+  const notices = annotations.flat();
+  return run.pull_requests?.length || notices.some(({ title, message }) => title === 'Charter PR context' && message === `${pr.number} ${pr.base.sha}`)
+    ? { name, run, annotations: notices } : { name, annotations: [] };
 }
 
 export function station({ name, run, annotations }) {
@@ -64,8 +66,9 @@ export async function publish({ github, context, core }) {
   const repo = context.repo;
   const pulls = await github.paginate(github.rest.pulls.list, { ...repo, state: 'open',
     head: `${source.head_repository.owner.login}:${source.head_branch}` });
-  const pr = pulls.find((item) => item.head.sha === source.head_sha && item.head.repo?.id === source.head_repository.id
-    && source.pull_requests?.some(({ number }) => number === item.number));
+  const matches = pulls.filter((item) => item.head.sha === source.head_sha && item.head.repo?.id === source.head_repository.id
+    && (!source.pull_requests?.length || source.pull_requests.some(({ number }) => number === item.number)));
+  const [pr] = matches.length === 1 ? matches : [];
   if (!pr) return core.notice('No current open PR matches this run; report intentionally skipped.');
   const inspections = await Promise.all(workflows.map((workflow) => inspection(github, repo, pr, workflow)));
   const comments = await github.paginate(github.rest.issues.listComments, { ...repo, issue_number: pr.number });

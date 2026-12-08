@@ -68,6 +68,8 @@ const url = `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/a
 const report = flightReport({ scope: 'Selected stations only',
   sha: process.env.CHARTER_HEAD_SHA || process.env.GITHUB_SHA, url, stages, waived });
 appendFileSync(process.env.GITHUB_STEP_SUMMARY, report);
+const context = process.env.CHARTER_PR_CONTEXT?.trim();
+if (context) console.log(annotation('notice', 'Charter PR context', context));
 for (const stage of stages) {
   for (const issue of stage.issues) console.log(annotation('error',
     stage.state === 'INFRA ERROR' ? 'Charter infrastructure' : 'Charter finding', `${stage.name}: ${issue}`));

@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 set -euo pipefail
-
 config=$(mktemp -d)
 trap 'unlink "$config/gitleaks.toml"; unlink "$config/.gitleaksignore"; rmdir "$config"' EXIT
 printf '[extend]\nuseDefault = true\n' > "$config/gitleaks.toml"

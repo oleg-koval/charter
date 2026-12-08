@@ -200,13 +200,10 @@ For PRs, set `policy-commit: ${{ github.event.pull_request.base.sha }}` with
 the checkout. Missing policy fails the job. Land policy first or pin a reviewed
 commit. Protect workflow files and check scripts through repository review.
 
-For C7, run the mapped build/test commands in isolated checkouts for each commit
-in `base SHA..head SHA`. On ordinary pushes and manual runs, test the checked-out revision.
+For C7, test each PR commit in `base SHA..head SHA` in isolation and test `HEAD` on other events.
 
-For C10, scan history separately from descriptions. The read-only
-`pull_request_target` job runs [the scanner](scripts/check-secrets.sh) from the
-base. Save exact bytes with `jq -j '.pull_request.body // ""' "$GITHUB_EVENT_PATH"`
-and compare them with the live body before succeeding.
+For C10, scan history separately from descriptions. The [description workflow](.github/workflows/secrets.yml)
+runs the scanner from the base revision and compares exact bytes with the live body.
 
 ### PR flight report
 
@@ -243,8 +240,8 @@ Use the same reviewed revision as the reporting action, and enable `report: gith
 in both source workflows. Their filenames default to `charter.yml` and
 `charter-pr.yml`; override with `code-workflow` and `pr-workflow`. The publisher
 reads GitHub results and never checks out PR code or downloads its artifacts.
-Pass exact bytes with `jq -j`. The publisher requires matching PR metadata,
-base revision, and body digest. Edits need a fresh event because reruns reuse the payload.
+Pass exact bytes with `jq -j`. Results must match the PR, base revision, and body digest.
+Edits need a fresh event because reruns reuse the payload.
 
 `version` defaults to the release that matches the action ref, so a pinned action does not pull a newer binary. The checks run as shell commands from your repository, so every tool they call must exist on the runner, and the action must not run under `pull_request_target` or any event that checks out untrusted code while secrets are in scope.
 
