@@ -50,7 +50,7 @@ on = "pull_request"
 [[check]]
 id = "gitleaks"
 rules = ["C10"]
-run = "bash scripts/check-secrets.sh"
+run = "gitleaks git --redact --no-banner"
 output = "exit"
 
 # Sections the PR body must carry, non-empty ("N-A: <reason>" counts).

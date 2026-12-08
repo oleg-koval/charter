@@ -14,7 +14,6 @@ inputs:
     default: .charter
   policy-commit:
     description: Optional full commit SHA to load policy from instead of the working tree
-    required: false
   checks:
     description: Run mapped code checks; set false for a PR-body-only job
     required: false

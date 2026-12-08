@@ -32,7 +32,7 @@ length:
 	scripts/check-file-length.sh
 
 secrets:
-	bash scripts/check-secrets.sh
+	gitleaks git --redact --no-banner
 
 # Everything CI runs, in CI order.
 check: fmt-check lint test test-github rules length secrets

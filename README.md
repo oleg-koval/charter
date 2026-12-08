@@ -240,8 +240,7 @@ Use the same reviewed revision as the reporting action, and enable `report: gith
 in both source workflows. Their filenames default to `charter.yml` and
 `charter-pr.yml`; override with `code-workflow` and `pr-workflow`. The publisher
 reads GitHub results and never checks out PR code or downloads its artifacts.
-Pass exact bytes with `jq -j`. Results must match the PR, base revision, and body digest.
-Edits need a fresh event because reruns reuse the payload.
+Pass exact bytes with `jq -j` and trigger a fresh event on edits. The report matches the PR, base, and body.
 
 `version` defaults to the release that matches the action ref, so a pinned action does not pull a newer binary. The checks run as shell commands from your repository, so every tool they call must exist on the runner, and the action must not run under `pull_request_target` or any event that checks out untrusted code while secrets are in scope.
 

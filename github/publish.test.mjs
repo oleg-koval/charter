@@ -15,15 +15,17 @@ function fixture({ existing = false, stale = false, pending = false, unrelated =
   const github = { rest: {
     pulls: { list: async () => ({ data: [pr] }), get: async () => ({ data: stale ? { ...pr, head: { ...pr.head, sha: 'new' } }
       : edited ? { ...pr, body: 'Edited while publishing' } : pr }) },
-    actions: { listWorkflowRuns: async () => { if (missing) throw Object.assign(new Error('Not Found'), { status: 404 }); return { data: { workflow_runs: [run] } }; },
-      listJobsForWorkflowRun: async () => ({ data: [{ check_run_url: 'https://api.github.com/repos/owner/repo/check-runs/11' }] }) },
-    checks: { listAnnotations: async () => ({ data: billing ? [
+    actions: { listWorkflowRuns: async ({ workflow_id }) => {
+      if (missing) throw Object.assign(new Error('Not Found'), { status: 404 });
+      return { data: { workflow_runs: [workflow_id === 'charter-pr.yml' ? run : { ...run, id: 12 }] } }; },
+      listJobsForWorkflowRun: async ({ run_id }) => ({ data: [{ check_run_url: `https://api.github.com/repos/owner/repo/check-runs/${run_id}` }] }) },
+    checks: { listAnnotations: async ({ check_run_id }) => ({ data: billing ? [
       { annotation_level: 'failure', message: 'The job was not started because recent account payments have failed or your spending limit needs to be increased.' },
     ] : [
       { title: 'Charter finding', annotation_level: 'failure', message: 'Problem heading is missing | @owner' },
       { title: 'Charter waiver', annotation_level: 'notice', message: 'C2: No cast lint' },
       { title: 'Charter PR context', message: `7 ${otherBase ? 'different-base' : 'base'}` },
-      ...(checkedBody === null ? [] : [{ title: 'Charter PR body SHA-256', annotation_level: 'notice',
+      ...(check_run_id !== run.id || checkedBody === null ? [] : [{ title: 'Charter PR body SHA-256', annotation_level: 'notice',
         message: createHash('sha256').update(checkedBody).digest('hex') }]),
     ] }) },
     issues: { listComments: async () => ({ data: existing ? [
