@@ -62,9 +62,8 @@ it states why, and it fails once the exception is no longer needed.
 
 ## Conventions
 
-- Errors are values: return `Result` with a domain error enum. No `unwrap`,
-  `expect` or `panic!` outside tests.
-- No `as` casts: use `From`/`TryFrom`.
+- Errors are values: return `Result` with a domain error enum. Convert with
+  `From`/`TryFrom` (clippy denies `unwrap`, `expect` and `panic!` outside tests, and `as`).
 - Tests: end-to-end tests in `tests/` exercise the binary; unit tests sit next to
   pure functions with real branching.
 - Doc comments only on public items, and only where the name is not enough.
@@ -73,7 +72,8 @@ it states why, and it fails once the exception is no longer needed.
 
 - Don't add dependencies without discussion. Std first (today: serde, serde_json, toml, clap).
 - Don't commit without `make check` passing.
-- Don't edit `.charter/rules.toml` here: it is shared across repos.
+- Don't edit `.charter/rules.toml` here: it is shared across repos. When a new copy
+  lands, update the contract below to match; `tests/agents_contract.rs` fails until it does.
 
 ## Engineering contract
 
