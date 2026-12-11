@@ -75,6 +75,11 @@ it states why, and it fails once the exception is no longer needed.
 - Don't edit `.charter/rules.toml` here: it is shared across repos. When a new copy
   lands, update the contract below to match; `tests/agents_contract.rs` fails until it does.
 
+## Planning
+
+Before coding a change that touches more than one module or adds a command, run
+`/teifi-dev-beta:plan-redteam` on the plan and fold in its findings.
+
 ## Engineering contract
 
 These rules are not negotiable. A conflict with a rule is raised before code is
