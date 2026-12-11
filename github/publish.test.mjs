@@ -4,7 +4,8 @@ import { createHash } from 'node:crypto';
 import { publish, station } from './publish.mjs';
 
 function fixture({ existing = false, stale = false, pending = false, unrelated = false, missing = false, billing = false,
-  prBody = 'Current description', checkedBody = prBody, success = false, edited = false, otherBase = false, fork = false } = {}) {
+  prBody = 'Current description', checkedBody = prBody, success = false, edited = false, otherBase = false, fork = false,
+  foreignFirst = false, policy = null } = {}) {
   const pr = { number: 7, base: { sha: 'base' }, state: 'open', created_at: '2026-01-01', updated_at: '2026-01-03',
     body: prBody, html_url: 'https://github.com/owner/repo/pull/7', head: { sha: 'abc', ref: 'feature', repo: { id: 1 } } };
   const run = { id: 11, head_sha: 'abc', head_branch: 'feature', head_repository: { id: 1 },
@@ -17,14 +18,18 @@ function fixture({ existing = false, stale = false, pending = false, unrelated =
       : edited ? { ...pr, body: 'Edited while publishing' } : pr }) },
     actions: { listWorkflowRuns: async ({ workflow_id }) => {
       if (missing) throw Object.assign(new Error('Not Found'), { status: 404 });
-      return { data: { workflow_runs: [workflow_id === 'charter-pr.yml' ? run : { ...run, id: 12 }] } }; },
+      const own = workflow_id === 'charter-pr.yml' ? run : { ...run, id: 12 };
+      return { data: { workflow_runs: foreignFirst ? [{ ...own, id: own.id + 100, pull_requests: [] }, own] : [own] } }; },
       listJobsForWorkflowRun: async ({ run_id }) => ({ data: [{ check_run_url: `https://api.github.com/repos/owner/repo/check-runs/${run_id}` }] }) },
-    checks: { listAnnotations: async ({ check_run_id }) => ({ data: billing ? [
+    checks: { listAnnotations: async ({ check_run_id }) => ({ data: check_run_id > 100 ? [
+      { title: 'Charter PR context', message: '8 base' },
+    ] : billing ? [
       { annotation_level: 'failure', message: 'The job was not started because recent account payments have failed or your spending limit needs to be increased.' },
     ] : [
       { title: 'Charter finding', annotation_level: 'failure', message: 'Problem heading is missing | @owner' },
       { title: 'Charter waiver', annotation_level: 'notice', message: 'C2: No cast lint' },
       { title: 'Charter PR context', message: `7 ${otherBase ? 'different-base' : 'base'}` },
+      ...(policy ? [{ title: 'Charter policy commit', message: policy }] : []),
       ...(check_run_id !== run.id || checkedBody === null ? [] : [{ title: 'Charter PR body SHA-256', annotation_level: 'notice',
         message: createHash('sha256').update(checkedBody).digest('hex') }]),
     ] }) },
@@ -73,6 +78,18 @@ test('only a check of the current PR description can report a pass', async () =>
       new RegExp(`PR description\\][^\\n]+\\| [🟢⚪] ${label}`, 'u'));
     assert.equal(f.core.notice.mock.callCount(), label === 'Passed' ? 0 : 1);
   }
+});
+
+test('a fork run for another PR does not hide a later run for this PR', async () => {
+  const f = fixture({ fork: true, foreignFirst: true, success: true });
+  await publish(f);
+  assert.match(f.createComment.mock.calls[0].arguments[0].body, /PR description\][^\n]+\| 🟢 Passed/u);
+});
+
+test('the report names the commit that supplied the policy', async () => {
+  const f = fixture({ success: true, policy: 'a'.repeat(40) });
+  await publish(f);
+  assert.match(f.createComment.mock.calls[0].arguments[0].body, new RegExp(`policy from ${'a'.repeat(40)}`));
 });
 
 test('pending and unavailable results never become a pass', async () => {

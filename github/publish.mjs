@@ -3,22 +3,32 @@ import { flightReport } from './report.mjs';
 
 const marker = '<!-- charter-flight-report -->';
 
+async function notices(github, repo, run) {
+  const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, { ...repo, run_id: run.id });
+  const annotations = await Promise.all(jobs.map((job) => github.paginate(
+    github.rest.checks.listAnnotations, { ...repo, check_run_id: Number(job.check_run_url.split('/').at(-1)) })));
+  return annotations.flat();
+}
+
+// Fork runs carry no PR association, so only their context annotation shows which PR and base they checked.
+async function firstForPr(github, repo, pr, name, [run, ...rest]) {
+  if (!run) return { name, annotations: [] };
+  if (run.status !== 'completed') return { name, run, annotations: [] };
+  const found = await notices(github, repo, run);
+  return run.pull_requests?.length || found.some(({ title, message }) => title === 'Charter PR context' && message === `${pr.number} ${pr.base.sha}`)
+    ? { name, run, annotations: found } : firstForPr(github, repo, pr, name, rest);
+}
+
 async function inspection(github, repo, pr, [workflow_id, name]) {
   const { data } = await github.rest.actions.listWorkflowRuns({ ...repo, workflow_id,
     head_sha: pr.head.sha, event: 'pull_request', per_page: 100 }).catch((error) => {
     if (error.status === 404) return { data: { workflow_runs: [] } };
     throw error;
   });
-  const run = data.workflow_runs.find((item) => item.head_branch === pr.head.ref
+  const candidates = data.workflow_runs.filter((item) => item.head_branch === pr.head.ref
     && item.head_repository?.id === pr.head.repo.id && item.created_at >= pr.created_at
     && (!item.pull_requests?.length || item.pull_requests.some(({ number, base }) => number === pr.number && base.sha === pr.base.sha)));
-  if (!run || run.status !== 'completed') return { name, run, annotations: [] };
-  const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, { ...repo, run_id: run.id });
-  const annotations = await Promise.all(jobs.map((job) => github.paginate(
-    github.rest.checks.listAnnotations, { ...repo, check_run_id: Number(job.check_run_url.split('/').at(-1)) })));
-  const notices = annotations.flat();
-  return run.pull_requests?.length || notices.some(({ title, message }) => title === 'Charter PR context' && message === `${pr.number} ${pr.base.sha}`)
-    ? { name, run, annotations: notices } : { name, annotations: [] };
+  return firstForPr(github, repo, pr, name, candidates);
 }
 
 export function station({ name, run, annotations }) {
@@ -47,7 +57,8 @@ function report(pr, inspections, core) {
       return { name: item.name, state: 'NOT RUN', detail: 'No result for the current PR description',
         issues: ['Run the PR sections workflow for the current description.'], url: item.run?.html_url };
     }
-    return { ...result, url: item.run?.html_url };
+    const policy = item.annotations.find(({ title }) => title === 'Charter policy commit')?.message;
+    return { ...result, detail: policy ? `${result.detail}; policy from ${policy}` : result.detail, url: item.run?.html_url };
   });
   const text = flightReport({ scope: 'PR event snapshots', sha: pr.head.sha, url: pr.html_url + '/checks',
     stages, waived: unique.length > 0 ? unique : null });

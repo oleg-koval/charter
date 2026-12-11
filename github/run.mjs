@@ -70,6 +70,7 @@ const report = flightReport({ scope: 'Selected stations only',
 appendFileSync(process.env.GITHUB_STEP_SUMMARY, report);
 const context = process.env.CHARTER_PR_CONTEXT?.trim();
 if (context) console.log(annotation('notice', 'Charter PR context', context));
+if (process.env.CHARTER_POLICY_COMMIT) console.log(annotation('notice', 'Charter policy commit', process.env.CHARTER_POLICY_COMMIT));
 for (const stage of stages) {
   for (const issue of stage.issues) console.log(annotation('error',
     stage.state === 'INFRA ERROR' ? 'Charter infrastructure' : 'Charter finding', `${stage.name}: ${issue}`));
