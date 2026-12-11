@@ -35,3 +35,8 @@
 ## Proof
 
 <!-- C37: test output, run URL or permalink for every claim above. -->
+
+## Independent review
+
+<!-- C38: filled by a reviewer who saw only the diff. Keep the line below and the table from `charter rubric`. -->
+Reviewed head: `<full head sha>`

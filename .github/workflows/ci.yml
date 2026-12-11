@@ -42,6 +42,7 @@ jobs:
       - run: npx --yes --package @ast-grep/cli@0.51.0 ast-grep scan --format github
       - run: npx --yes --package @ast-grep/cli@0.51.0 ast-grep test --skip-snapshot-tests
       - run: node --test github/*.test.mjs
+      - run: bash scripts/test-check-review.sh
       - run: scripts/check-file-length.sh
 
   secrets:

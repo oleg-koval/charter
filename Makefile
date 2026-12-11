@@ -14,6 +14,7 @@ test:
 
 test-github:
 	node --test github/*.test.mjs
+	bash scripts/test-check-review.sh
 
 lint:
 	cargo clippy --all-targets -- -D warnings
