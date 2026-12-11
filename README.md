@@ -195,6 +195,16 @@ default remains `checks: 'true'`; adding a PR body does not skip code checks.
 not independent review or merge readiness. Pin a reviewed action commit when
 adopting these inputs; `version` continues to select the CLI binary separately.
 
+For PRs, set `policy-commit: ${{ github.event.pull_request.base.sha }}` with
+`fetch-depth: 0`. The action reads policy from that commit and runs checks in
+the checkout. Missing policy fails the job. Land policy first or pin a reviewed
+commit. Protect workflow files and check scripts through repository review.
+
+For C7, test each PR commit in `base SHA..head SHA` in isolation and test `HEAD` on other events.
+
+For C10, scan history separately from descriptions. The [description workflow](.github/workflows/secrets.yml)
+runs the scanner from the base revision and compares exact bytes with the live body.
+
 ### PR flight report
 
 Charter also owns the PR comment publisher at `oleg-koval/charter/report`.
@@ -230,9 +240,9 @@ Use the same reviewed revision as the reporting action, and enable `report: gith
 in both source workflows. Their filenames default to `charter.yml` and
 `charter-pr.yml`; override with `code-workflow` and `pr-workflow`. The publisher
 reads GitHub results and never checks out PR code or downloads its artifacts.
-Consumers own workflow triggers, runner routing and permissions; Charter owns
-the report implementation. A body edit requires a fresh PR-sections event:
-rerunning an old event still checks its original body snapshot.
+Pass exact bytes with `jq -j` and trigger a fresh event on edits. The report matches the PR, base, and body.
+Any step that runs PR code can write these annotations, so the report is a summary for readers, not proof:
+require the source checks in branch protection.
 
 `version` defaults to the release that matches the action ref, so a pinned action does not pull a newer binary. The checks run as shell commands from your repository, so every tool they call must exist on the runner, and the action must not run under `pull_request_target` or any event that checks out untrusted code while secrets are in scope.
 
