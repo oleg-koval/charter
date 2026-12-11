@@ -26,6 +26,8 @@ printf '#!/usr/bin/env bash\ngrep -qF "| C1 | PASS |" "$2" && ! grep -qx ok "$2"
 chmod +x "$work/charter"
 body "$review"
 if CHARTER_BIN=false bash "$script" "$work/body.md" "$head"; then exit 1; fi
+body "${review//Reviewed head: \`$head\`/}"
 if CHARTER_BIN="$work/charter" bash "$script" "$work/body.md" ""; then exit 1; fi
+body "$review"
 CHARTER_BIN="$work/charter" bash "$script" "$work/body.md" "$head" > /dev/null
 echo "check-review: ok"
