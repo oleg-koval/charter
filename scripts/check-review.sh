@@ -7,6 +7,9 @@ body=$1 head=$2 dir=${3:-.charter}
 charter=${CHARTER_BIN:-charter}
 how="Ask a reviewer who sees only the diff to fill the table from 'charter rubric', then add it under '## Independent review' with the line 'Reviewed head: <sha>'."
 
+if [[ ! $head =~ ^[0-9a-f]{40}$ ]]; then
+  echo "::error::Expected the PR head as a 40-character sha, got '$head'."; exit 1
+fi
 section=$(awk '/^## Independent review[[:space:]]*$/ { inside = 1; next } /^## / { inside = 0 } inside' "$body")
 if [[ -z "${section//[[:space:]]/}" ]]; then
   echo "::error::No '## Independent review' section in the PR description. $how"

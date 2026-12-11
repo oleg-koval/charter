@@ -21,7 +21,11 @@ body ""
 if CHARTER_BIN=true bash "$script" "$work/body.md" "$head"; then exit 1; fi
 body "${review//$head/$other}"
 if CHARTER_BIN=true bash "$script" "$work/body.md" "$head"; then exit 1; fi
+# Stub verify-review: passes only when it gets the review table and nothing after the section.
+printf '#!/usr/bin/env bash\ngrep -qF "| C1 | PASS |" "$2" && ! grep -qx ok "$2"\n' > "$work/charter"
+chmod +x "$work/charter"
 body "$review"
 if CHARTER_BIN=false bash "$script" "$work/body.md" "$head"; then exit 1; fi
-CHARTER_BIN=true bash "$script" "$work/body.md" "$head" > /dev/null
+if CHARTER_BIN="$work/charter" bash "$script" "$work/body.md" ""; then exit 1; fi
+CHARTER_BIN="$work/charter" bash "$script" "$work/body.md" "$head" > /dev/null
 echo "check-review: ok"
