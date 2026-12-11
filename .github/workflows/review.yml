@@ -1,0 +1,29 @@
+name: Independent review
+on:
+  # Base-branch code only: the PR body is read as data, PR code is never checked out.
+  pull_request_target:
+    types: [opened, synchronize, reopened, edited]
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  independent-review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - name: Install charter
+        env:
+          CHARTER_VERSION: v0.2.49
+          CHARTER_INSTALL_DIR: ${{ runner.temp }}/charter-bin
+        run: bash install.sh && echo "$CHARTER_INSTALL_DIR" >> "$GITHUB_PATH"
+      - name: Verify the review covers the PR head (C38)
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          jq -j '.pull_request.body // ""' "$GITHUB_EVENT_PATH" > "$RUNNER_TEMP/pr-body.md"
+          bash scripts/check-review.sh "$RUNNER_TEMP/pr-body.md" "$HEAD_SHA"

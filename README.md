@@ -202,6 +202,10 @@ commit. Protect workflow files and check scripts through repository review.
 
 For C7, test each PR commit in `base SHA..head SHA` in isolation and test `HEAD` on other events.
 
+For C38, the [review workflow](.github/workflows/review.yml) fails a PR until its description holds an
+`## Independent review` section naming the current head (`Reviewed head: <sha>`) whose table passes `verify-review`.
+A new push needs a new review.
+
 For C10, scan history separately from descriptions. The [description workflow](.github/workflows/secrets.yml)
 runs the scanner from the base revision and compares exact bytes with the live body.
 
