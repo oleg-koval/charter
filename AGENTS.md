@@ -63,7 +63,7 @@ it states why, and it fails once the exception is no longer needed.
 ## Conventions
 
 - Errors are values: return `Result` with a domain error enum. Convert with
-  `From`/`TryFrom` (clippy denies `unwrap`, `expect`, `panic!` and `as`).
+  `From`/`TryFrom` (clippy denies `unwrap`, `expect` and `panic!` outside tests, and `as`).
 - Tests: end-to-end tests in `tests/` exercise the binary; unit tests sit next to
   pure functions with real branching.
 - Doc comments only on public items, and only where the name is not enough.
