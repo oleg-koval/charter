@@ -134,3 +134,16 @@ written; a rule is never broken silently and never worked around.
 39. Every PR body opens with a plain "TL;DR (for humans)".
 40. Hooks act on output and never block. Starter repos stay generic templates.
 
+
+<!-- charter:begin -->
+## Charter
+
+This repository's engineering contract is enforced by charter. The rules live in
+`.charter/rules.toml`; how each one is proven lives in `.charter/checks.toml`.
+
+- Before a commit, `charter check --working-tree` prints nothing and exits 0.
+- `charter doctor` passes: every rule has the check, review or PR section it promises.
+- Independent review: `charter rubric` prints the rules to rule on; the verdict table
+  must pass `charter verify-review <file>`.
+- A pull request body must pass `charter verify-pr <body-file>`.
+<!-- charter:end -->
