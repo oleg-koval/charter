@@ -5,6 +5,7 @@ on:
     types: [opened, synchronize, reopened, edited]
 permissions:
   contents: read
+  pull-requests: read
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
   cancel-in-progress: true
@@ -16,12 +17,25 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           persist-credentials: false
+      - name: Exempt PRs written entirely by a trusted bot
+        id: exempt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/commits?per_page=100" > "$RUNNER_TEMP/commits.json"
+          if bash scripts/review-exempt.sh "$GITHUB_EVENT_PATH" "$RUNNER_TEMP/commits.json"; then
+            echo "bot=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::Trusted bot PR: no independent review required (C38)."
+          fi
       - name: Install charter
+        if: steps.exempt.outputs.bot != 'true'
         env:
           CHARTER_VERSION: v0.2.49
           CHARTER_INSTALL_DIR: ${{ runner.temp }}/charter-bin
         run: bash install.sh && echo "$CHARTER_INSTALL_DIR" >> "$GITHUB_PATH"
       - name: Verify the review covers the PR head (C38)
+        if: steps.exempt.outputs.bot != 'true'
         env:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
