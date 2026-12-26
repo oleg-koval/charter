@@ -217,6 +217,7 @@ For C38, the [review workflow](.github/workflows/review.yml) fails a PR until it
 `## Independent review` section naming the current head (`Reviewed head: <sha>`) whose table passes `verify-review`.
 A new push needs a new review. The check proves a table for the current head exists; it cannot prove
 who wrote it, and it blocks a merge only once `independent-review` is a required check.
+Dependabot and Fleet PRs are exempt while every commit is the bot's own, signed by GitHub.
 
 For C10, scan history separately from descriptions. The [description workflow](.github/workflows/secrets.yml)
 runs the scanner from the base revision and compares exact bytes with the live body.
