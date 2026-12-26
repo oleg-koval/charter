@@ -18,7 +18,9 @@ updates:
       - "*"
     multi-ecosystem-group: "weekly"
   - package-ecosystem: "github-actions"
-    directory: "/"
+    directories:
+      - "/"
+      - "/report"
     patterns:
       - "*"
     multi-ecosystem-group: "weekly"
